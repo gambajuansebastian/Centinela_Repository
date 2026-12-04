@@ -1,0 +1,41 @@
+# Validación científica de la consolidación
+
+Esta auditoría contrasta archivos originales, código y salidas guardadas. Distingue la comprobación de cifras y la ejecución de pruebas locales de la reproducción de entrenamientos y del rendimiento operativo. El proyecto es un prototipo académico para una estación, con mediciones retrospectivas. La validación operativa y en tablet sigue pendiente.
+
+## Fase 1. Serie hidrológica
+
+- Se cotejaron el CSV crudo de 136.301 registros, el subconjunto definitivo de 11.784 y la tabla de modelado de 11.411 filas. La serie se filtra por aprobación y fecha. El objetivo de la línea base es el nivel a +12 h y se compara contra persistencia.
+- `centinela_metricas_fase_1.csv` registra MAE de prueba de **12,26 cm** para V2, **13,15 cm** para V1 y **13,12 cm** para persistencia. Se conserva el ensayo de regularización con sus resultados originales.
+- En `centinela_mlp_binario_prueba.csv`, el MLP binario tiene sensibilidad **0,900**, con **972 falsos positivos** y exactitud **0,405**. La regla «nunca sube» tiene exactitud **0,687** y sensibilidad cero. La exactitud por sí sola oculta el coste de ambos errores. Se mantienen los resultados completos y su matriz de confusión en forma tabular.
+
+## Fase 2. Radar, controles y complementos
+
+- Se verificaron **275 filas** en el resumen espacial y **271** en la tabla multimodal. El índice de recortes contiene 271 IDs únicos. Los 271 recortes presentes en NPZ coinciden con sus NPY individuales y los cambios del NPZ coinciden con el índice CSV. El NPZ tiene forma **271 × 3 × 224 × 224**; las tres matrices numéricas de los fragmentos coinciden byte a byte al concatenarlas. En las dos listas de metadatos se verificaron los 271 identificadores y las 271 fechas, en orden, mediante inspección de cadenas del contenedor.
+- `centinela_bloques_mae_global.csv` registra, en 136 escenas de prueba, **13,70 → 11,54 cm** a +24 h y **21,02 → 17,78 cm** a +36 h al añadir SAR. SAR mejora en **5/5** bloques a ambos horizontes. +24 h se eligió después de explorar otros horizontes. La asociación retrospectiva requiere validación externa y un horizonte fijado antes de la evaluación.
+- Los controles de reloj, órbita, escenas anteriores y barajado se conservan junto con el bootstrap, los análisis a +12 y +48 h y las ramas A/B/C. Las conclusiones de los autores mantienen la incertidumbre de +48 h y de la fusión tardía con 40 escenas de prueba. Para comparar redes se deben usar el mismo objetivo, las mismas ventanas y el mismo conjunto de prueba.
+- En la comparación por bloques, añadir lluvia al radar dio **11,75 cm** a +24 h y **17,92 cm** a +36 h frente a **11,54** y **17,78 cm** con radar. En el ensayo complementario de Ridge de otro protocolo, nivel más lluvia dio **9,93 cm** y nivel solo **11,96 cm**. En ese experimento complementario, Chronos-2 con o sin lluvia quedó por encima del MAE de la referencia de mediana de entrenamiento. Se preservan las tres series con sus controles y protocolos originales.
+- Quedan cinco chips intermedios sin fila en el NPZ final. Sus identificadores y procedencia están en el inventario: `20200105`, `20211020T105049`, `20230218T105132`, `20250102T105133` y `20251029T105128`. Se conservaron como evidencia de preprocesamiento.
+
+## Fase 3. Tres tareas distintas
+
+| Línea | Evidencia comprobada | Interpretación |
+| --- | --- | --- |
+| Clasificador histórico de imagen | Partición **189/41/41**, con 11 subidas en prueba. Informe y tabla Edge registran **0 de 11** aciertos en «sube» para la referencia visual. El JSON de paridad registra caída de F1 macro **0,066** con INT8, frente a una tolerancia de **0,05**. | Se conserva el éxito de exportación FP32 y el resultado desfavorable de clasificación y de tolerancia INT8. La latencia histórica pertenece al entorno reportado, no al dispositivo final. |
+| Regresión visual v2 | Partición **184/39/40**. La comprobación del CSV archivado encontró cero anclas comunes entre conjuntos adyacentes y cero objetivos a +24 h que alcanzaran el primer ancla del conjunto siguiente. `seleccion.json` elige Ridge por MAE de validación. `edge.csv` registra **11,19 cm** para FP32 y **15,43 cm** para INT8, con **0 %** de acuerdo de clases en la muestra archivada. | FP32 es la referencia de la rama. INT8 queda como evidencia de una pérdida sustancial de fidelidad. El informe borrador y la guía v2 describen una ejecución pendiente, pero la descarga sí contiene exportaciones, checkpoints, métricas GPU y partición. Hace falta vincularlos a una ejecución cerrada con entorno, logs y notebook ejecutado. |
+| Regresión temporal v2 | Media de las tres semillas por modelo, recalculada de `temporal_metricas.csv`. En prueba, persistencia **22,131 cm**, LSTM **22,177 cm** y GRU **22,264 cm**. Los recuentos **7.647/1.621/1.644** están registrados en la evidencia CPU. | La API conserva persistencia como respaldo. La LSTM se seleccionó dentro de los candidatos aprendidos por validación, con cortes de esta reconstrucción y un objetivo de cambio a +24 h. |
+| GRU temporal ONNX histórico | `centinela_gru_temporal_metricas_prueba.json` registra 1.644 ventanas, AUC de subida **0,524**, sensibilidad **1,0** con el umbral guardado y **964 falsas alarmas**. | El umbral produce una tasa elevada de avisos sobre la muestra. Su servicio histórico, configuración y unidad de salida se mantienen independientes de la API v2. |
+
+El análisis de antigüedad usa dos anclas de evaluación. La modalidad «ancla» predice a +24 h desde la observación IDEAM y la modalidad «emisión» alinea el objetivo de escena +24 h a la siguiente hora entera. Bajo cada modalidad, las cuatro salidas de «Definitivo» y «Todos» son idénticas byte a byte. Eso describe este conjunto de archivos. El CSV crudo carece de marca de publicación efectiva, así que la disponibilidad real necesita verificación prospectiva. La API v2 comprueba la frescura de la última de 14 observaciones, pero recibe una sola marca de tiempo y carece del historial de fechas para comprobar la cadencia completa.
+
+## Límites de la evidencia
+
+- Las salidas guardadas, los CSV y los binarios provienen de corridas previas. La auditoría comprueba concordancia entre artefactos donde es posible. La ejecución integral de los notebooks de Colab, el reprocesamiento Sentinel-1, el nuevo entrenamiento visual y los benchmarks GPU o en tablet quedan pendientes.
+- Las métricas elegidas se interpretan contra su referencia y partición de origen. Se requiere partición temporal registrada, purga documentada y normalización ajustada solo a entrenamiento para una reevaluación en otra estación o periodo. En las predicciones operativas también se debe probar la disponibilidad real de cada dato al momento de emisión.
+
+
+## Ejecución independiente en la auditoría
+
+- **Rama temporal v2.** Ejecuté ocho épocas como máximo, tres semillas para GRU y tres para LSTM, con el CSV IDEAM de la consolidación. Se reprodujeron los cortes de 7.647/1.621/1.644 y la selección LSTM semilla 0. Frente al CSV original, la máxima diferencia por corrida fue **1,21 × 10⁻⁷ cm** en validación y **3,18 × 10⁻⁸ cm** en prueba. Se preservó el peso de origen.
+- **Regresión visual v2.** Inferencia CPU de FP32 e INT8 sobre las **40 escenas de prueba** guardadas. Reproduje MAE **11,188** y **15,431 cm**, F1 macro **0,300** y **0,133**, y acuerdo de clases INT8 respecto a FP32 de **0 %**. La mayor diferencia contra el MAE archivado fue menor de **7 × 10⁻⁷ cm**. Esta verificación prueba el comportamiento de los modelos guardados en la misma partición. La latencia se mantiene como el dato histórico del entorno original.
+- **ONNX y API.** Cinco exportaciones superaron la comprobación estructural de ONNX y la inferencia mínima con CPU. La API histórica superó salud, inferencia y validación de longitud. La API v2 superó **5/5** pruebas originales, incluida la inferencia real con el checkpoint. La prueba original de índices confirmó que el límite corregido ajusta la tanda de validación de 48 a 39, excluyendo los índices de prueba.
+- **Entorno de comprobación.** Python 3.12.16, PyTorch 2.15.0+cpu, NumPy 2.5.5, FastAPI 0.165.1, pytest 9.2.0, ONNX 1.23.2 y ONNX Runtime 1.32.0. El entorno temporal se aisló de las dependencias originales. FastAPI/Starlette emitió una advertencia de deprecación sobre el cliente HTTP usado por la prueba.

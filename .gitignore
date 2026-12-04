@@ -1,0 +1,33 @@
+# Evidencia original y datos sujetos a revisión de publicación
+/data/
+/Modelos/
+/results/
+/docs/scientific/
+/notebooks/evidence/
+/API/onnx_historica/gru_temporal_config.json
+*.onnx
+*.pt
+*.pth
+*.keras
+*.npz
+*.npy
+*.tif
+*.tiff
+*.gpkg
+*.zip
+
+# Entornos, ejecuciones y secretos locales
+/.audit-env/
+/.runs/
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+*.py[cod]
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+secrets.toml
+
